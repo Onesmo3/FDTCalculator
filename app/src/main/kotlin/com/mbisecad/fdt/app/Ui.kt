@@ -1,17 +1,25 @@
 package com.mbisecad.fdt.app
 
+import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.Spinner
 import android.widget.TextView
+import com.mbisecad.fdt.defaultLayers
+import com.mbisecad.fdt.runSelfTest
 
 /**
  * Small in-app design system shared by every screen.
@@ -56,25 +64,43 @@ private fun shape(fill: Int, stroke: Int?, radius: Int, strokeWidth: Int = 1): G
 
 enum class FdtButtonStyle { PRIMARY, SECONDARY, GHOST, DANGER }
 
-/** Dark app bar with brand + subtitle. */
+/** Dark app bar with brand + subtitle and a 3-dots overflow menu. */
 fun LinearLayout.fdtHeader(title: String, subtitle: String): LinearLayout {
     val ctx = context
     addView(LinearLayout(ctx).apply {
-        orientation = LinearLayout.VERTICAL
+        orientation = LinearLayout.HORIZONTAL
         background = shape(FdtColors.DARK, null, 0)
-        setPadding(ctx.dp(20), ctx.dp(18), ctx.dp(20), ctx.dp(18))
-        addView(TextView(ctx).apply {
-            text = title.loc()
-            textSize = FdtType.TITLE
-            setTextColor(FdtColors.ON_DARK)
-            typeface = Typeface.DEFAULT_BOLD
+        setPadding(ctx.dp(16), ctx.dp(18), ctx.dp(10), ctx.dp(18))
+        addView(LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            addView(TextView(ctx).apply {
+                text = title.loc()
+                textSize = FdtType.TITLE
+                setTextColor(FdtColors.ON_DARK)
+                typeface = Typeface.DEFAULT_BOLD
+            })
+            addView(TextView(ctx).apply {
+                text = subtitle.loc()
+                textSize = FdtType.CAPTION
+                setTextColor(FdtColors.ON_DARK_MUTED)
+                setPadding(0, ctx.dp(2), 0, 0)
+            })
         })
-        addView(TextView(ctx).apply {
-            text = subtitle.loc()
-            textSize = FdtType.CAPTION
-            setTextColor(FdtColors.ON_DARK_MUTED)
-            setPadding(0, ctx.dp(2), 0, 0)
-        })
+        if (ctx is Activity) {
+            addView(TextView(ctx).apply {
+                text = "⋮"
+                textSize = 24f
+                setTextColor(FdtColors.ON_DARK)
+                gravity = Gravity.CENTER
+                setPadding(ctx.dp(10), 0, ctx.dp(2), 0)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                setOnClickListener { AppMenu.show(ctx, this) }
+                contentDescription = "Menu"
+            })
+        }
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         )
@@ -82,16 +108,24 @@ fun LinearLayout.fdtHeader(title: String, subtitle: String): LinearLayout {
     return this
 }
 
-/** White elevated card with optional section title. */
+/** White elevated card with a green accent and optional section title. */
 fun LinearLayout.fdtCard(title: String? = null, block: LinearLayout.() -> Unit = {}): LinearLayout {
     val ctx = context
     val card = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL
-        background = shape(FdtColors.SURFACE, FdtColors.BORDER, ctx.dp(12))
-        setPadding(ctx.dp(16), ctx.dp(14), ctx.dp(16), ctx.dp(16))
+        background = shape(FdtColors.SURFACE, FdtColors.BORDER, ctx.dp(16))
+        elevation = ctx.dp(2).toFloat()
+        setPadding(ctx.dp(18), ctx.dp(16), ctx.dp(18), ctx.dp(18))
+        clipToPadding = false
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = ctx.dp(12) }
+        ).apply { bottomMargin = ctx.dp(14) }
+        addView(View(ctx).apply {
+            background = shape(FdtColors.GREEN, null, ctx.dp(2))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ctx.dp(3)
+            ).apply { bottomMargin = if (title == null) ctx.dp(8) else ctx.dp(12) }
+        })
         if (title != null) {
             addView(TextView(ctx).apply {
                 text = title.loc()
@@ -105,6 +139,82 @@ fun LinearLayout.fdtCard(title: String? = null, block: LinearLayout.() -> Unit =
     }
     addView(card)
     return card
+}
+
+/** Shared overflow menu used by every header. */
+object AppMenu {
+    private const val SAVED = 100
+    private const val SETTINGS = 101
+    private const val SELFTEST = 102
+    private const val PRIVACY = 103
+    private const val DISCLAIMER = 104
+    private const val TERMS = 105
+    private const val COPYRIGHT = 106
+    private const val CONTACT = 107
+    private const val ABOUT = 108
+
+    fun show(activity: Activity, anchor: View) {
+        val popup = PopupMenu(activity, anchor)
+        popup.menu.add(0, SAVED, 0, "Saved results".loc())
+        popup.menu.add(0, SETTINGS, 1, "Settings".loc())
+        popup.menu.add(0, SELFTEST, 2, "Engine self-test".loc())
+        popup.menu.add(0, PRIVACY, 3, "Privacy".loc())
+        popup.menu.add(0, DISCLAIMER, 4, "Disclaimer".loc())
+        popup.menu.add(0, TERMS, 5, "Terms".loc())
+        popup.menu.add(0, COPYRIGHT, 6, "Copyrights".loc())
+        popup.menu.add(0, CONTACT, 7, "Contact".loc())
+        popup.menu.add(0, ABOUT, 8, "About".loc())
+        popup.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                SAVED -> activity.startActivity(Intent(activity, RecordsActivity::class.java))
+                SETTINGS -> activity.startActivity(Intent(activity, SettingsActivity::class.java))
+                SELFTEST -> showSelfTest(activity)
+                PRIVACY -> openInfo(activity, LegalText.PRIVACY)
+                DISCLAIMER -> openInfo(activity, LegalText.DISCLAIMER)
+                TERMS -> openInfo(activity, LegalText.TERMS)
+                COPYRIGHT -> openInfo(activity, LegalText.COPYRIGHT)
+                CONTACT -> openInfo(activity, LegalText.CONTACT)
+                ABOUT -> openInfo(activity, LegalText.ABOUT)
+            }
+            true
+        }
+        popup.show()
+    }
+
+    private fun openInfo(activity: Activity, type: String) {
+        activity.startActivity(
+            Intent(activity, StaticInfoActivity::class.java).apply {
+                putExtra(StaticInfoActivity.EXTRA_TYPE, type)
+            }
+        )
+    }
+
+    fun showSelfTest(activity: Activity) {
+        val r = runSelfTest(defaultLayers())
+        val passed = r.rows.count { it.pass }
+        val message = buildString {
+            appendLine(if (r.allPass) "RESULT: PASS ✅".loc() else "RESULT: FAIL ❌".loc())
+            appendLine("Checks: $passed / ${r.rows.size}".loc())
+            appendLine()
+            appendLine("Xn ${r.Xn}  (pass: ${r.xnPass})".loc())
+            appendLine("Xo ${r.Xo}  (pass: ${r.xoPass})".loc())
+            if (r.hasLayerCheck) {
+                appendLine("Xs ${r.xsActual} (${r.xsPass}) · Xmin ${r.xminActual} (${r.xminPass})".loc())
+            }
+            if (!r.allPass) {
+                appendLine()
+                appendLine("Failures:".loc())
+                r.rows.filter { !it.pass }.take(10).forEach {
+                    appendLine("Hole ${it.hole} · ${it.label}: ${it.actual} ≠ ${it.expected}".loc())
+                }
+            }
+        }
+        AlertDialog.Builder(activity)
+            .setTitle("Engine self-test".loc())
+            .setMessage(message)
+            .setPositiveButton("OK", null)
+            .show()
+    }
 }
 
 fun LinearLayout.fdtLabel(text: String): TextView = TextView(context).apply {

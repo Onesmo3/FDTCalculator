@@ -157,6 +157,8 @@ object L10n {
         "Sand Cone Method · Field Density Test" to "Njia ya Mchanga · Jaribio la Field Density",
         "Sand Cone Method · multi-hole summary" to "Njia ya Mchanga · muhtasari wa mashimo mengi",
         "Single point test" to "Jaribio la pointi moja",
+        "Tests" to "Vipimo",
+        "Sand Cone Method · tests" to "Njia ya Mchanga · vipimo",
         "Report info" to "Maelezo ya ripoti",
         "Test parameters" to "Vigezo vya jaribio",
         "Actions" to "Vitendo",
@@ -168,6 +170,11 @@ object L10n {
         "Save single result" to "Hifadhi matokeo ya pointi moja",
         "Saved results" to "Matokeo yaliyohifadhiwa",
         "Legal & About" to "Kisheria & Maelezo",
+        "Menu" to "Menu",
+        "Privacy" to "Faragha",
+        "Terms" to "Masharti",
+        "Contact" to "Wasiliana",
+        "About" to "Kuhusu",
         "Settings" to "Mipangilio",
         "Backup & restore" to "Backup & kurejesha",
         "Backup, restore & PDF export" to "Backup, kurejesha & export ya PDF",
@@ -293,14 +300,50 @@ abstract class BaseActivity : android.app.Activity() {
     }
 
     override fun setContentView(view: android.view.View?) {
-        translateAndWatch(view)
-        super.setContentView(view)
+        if (view == null) {
+            super.setContentView(null)
+            return
+        }
+        val frame = android.widget.FrameLayout(this)
+        frame.addView(
+            view,
+            android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        // Leave room so the fixed footer never covers the last card.
+        if (view is android.widget.ScrollView) {
+            view.setPadding(
+                view.paddingLeft, view.paddingTop, view.paddingRight,
+                view.paddingBottom + dp(48)
+            )
+        }
+        frame.addView(
+            android.widget.TextView(this).apply {
+                tag = "fdt_footer"
+                text = "FDT Calculator v${BuildConfig.VERSION_NAME}"
+                gravity = android.view.Gravity.CENTER
+                textSize = 11f
+                setTextColor(FdtColors.MUTED)
+                setBackgroundColor(FdtColors.BACKGROUND)
+                setPadding(dp(12), dp(10), dp(12), dp(12))
+            },
+            android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.BOTTOM
+            )
+        )
+        translateAndWatch(frame)
+        super.setContentView(frame)
     }
 
     /** Translates every label/button/caption, including views added later (extra holes). */
     private fun translateAndWatch(view: android.view.View?) {
         if (view == null || translatedViews.containsKey(view)) return
-        if (view.tag as? String == "fdt_no_translate") return
+        val tag = view.tag as? String
+        if (tag == "fdt_no_translate" || tag == "fdt_footer") return
         translatedViews[view] = true
         when (view) {
             is android.widget.TextView -> {
